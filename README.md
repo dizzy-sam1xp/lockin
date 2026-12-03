@@ -68,7 +68,7 @@ Task shape:
   "createdAt": "…" }
 ```
 
-Subjects: `BCS-111`, `Maths`, `Revision`, `Exam`, `Other`.
+Subjects (categories): `Work`, `Study`, `Personal`, `Health`, `Finance`, `Important`, `Other`.
 
 ## Features
 
@@ -76,7 +76,7 @@ Subjects: `BCS-111`, `Maths`, `Revision`, `Exam`, `Other`.
 - Tasks grouped by date with per-day and overall progress bars
 - Tick off tasks (strikethrough), add / edit / delete
 - Filters: All / Today / Pending / Done, plus search
-- Exam-day tasks (subject `Exam`) highlighted
+- Tasks marked `Important` are highlighted
 - Import / export your own list (JSON / CSV)
 
 ## API
