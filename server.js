@@ -1,15 +1,23 @@
 // LockIn — multi-user to-do server.
-// Plain Node http server, no npm packages. Run: node server.js
+// Plain Node http server. Run: node server.js
 // Serves the frontend from ./public and a JSON API.
 //
-// Multi-user model:
-//   users.json  — accounts: { id, username, passHash (scrypt), apiKey, createdAt }
-//   tasks.json  — tasks grouped by owner: { "<userId>": [ ...tasks ] }
+// Storage:
+//   If MONGODB_URI is set (production on Render), accounts and tasks
+//   live in MongoDB Atlas (database "lockin", collections "users" and
+//   "userTasks") and survive deploys and restarts.
+//   Without MONGODB_URI (local runs), it falls back to files next to
+//   this script: users.json and tasks.json. On hosts with a temporary
+//   disk (Render free) those files are wiped on every deploy — that
+//   is exactly why production uses Atlas.
+//   users: { id, username, passHash (scrypt), apiKey, createdAt }
+//   tasks are stored per user: one document { _id: userId, tasks: [] }
+//
 // Every /api/tasks* route requires a login session cookie, OR the
 // user's personal API key (header "x-api-key") — the API key is how
-// the ESP32 ticker will fetch its owner's tasks later.
+// the ESP32 ticker fetches its owner's tasks.
 // Sessions live in memory, so a server restart logs everyone out
-// (tasks and accounts are on disk and survive).
+// (accounts and tasks are in the database and survive).
 // Listens on 0.0.0.0 (PORT env or 8788).
 
 const http = require("http");
@@ -17,14 +25,45 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
+let MongoClient = null;
+try {
+  ({ MongoClient } = require("mongodb"));
+} catch {
+  MongoClient = null;
+}
+
 const PORT = process.env.PORT || 8788;
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, "public");
 const TASKS_FILE = path.join(ROOT, "tasks.json");
 const USERS_FILE = path.join(ROOT, "users.json");
 const SESSION_COOKIE = "lockin_session";
+const MONGO_URI = process.env.MONGODB_URI || "";
 
 // ---------- storage ----------
+
+let usersCol = null;
+let tasksCol = null;
+let storageMode = "files";
+
+async function initStore() {
+  if (MONGO_URI && MongoClient) {
+    const client = new MongoClient(MONGO_URI);
+    await client.connect();
+    const db = client.db("lockin");
+    usersCol = db.collection("users");
+    tasksCol = db.collection("userTasks");
+    await usersCol.createIndex({ username: 1 }, { unique: true });
+    storageMode = "mongodb";
+    console.log("Storage: MongoDB Atlas (database: lockin)");
+  } else {
+    if (MONGO_URI && !MongoClient) {
+      console.error("MONGODB_URI is set but the mongodb package is missing — run npm install. Falling back to files.");
+    }
+    storageMode = "files";
+    console.log("Storage: local files (users.json / tasks.json)");
+  }
+}
 
 function readJSON(file, fallback) {
   if (!fs.existsSync(file)) return fallback;
@@ -36,37 +75,62 @@ function readJSON(file, fallback) {
   }
 }
 
-function loadUsers() {
+function loadUsersFile() {
   const users = readJSON(USERS_FILE, []);
   return Array.isArray(users) ? users : [];
 }
-function saveUsers(users) {
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8");
-}
 
-// Tasks are stored as { userId: [tasks] }. A legacy plain array
+// Tasks file shape: { userId: [tasks] }. A legacy plain array
 // (single-user versions of LockIn) is migrated to an unowned bucket
 // that no account can see, rather than leaking it to the next signup.
-function loadTaskStore() {
+function loadTaskStoreFile() {
   const raw = readJSON(TASKS_FILE, {});
   if (Array.isArray(raw)) {
     const store = { _legacy_unowned: raw };
-    saveTaskStore(store);
+    fs.writeFileSync(TASKS_FILE, JSON.stringify(store, null, 2), "utf8");
     return store;
   }
   return raw && typeof raw === "object" ? raw : {};
 }
-function saveTaskStore(store) {
-  fs.writeFileSync(TASKS_FILE, JSON.stringify(store, null, 2), "utf8");
+
+async function findUserByUsername(username) {
+  if (storageMode === "mongodb") return usersCol.findOne({ username });
+  return loadUsersFile().find((u) => u.username === username) || null;
 }
-function loadTasks(userId) {
-  const store = loadTaskStore();
+async function findUserById(id) {
+  if (storageMode === "mongodb") return usersCol.findOne({ id });
+  return loadUsersFile().find((u) => u.id === id) || null;
+}
+async function findUserByApiKey(apiKey) {
+  if (storageMode === "mongodb") return usersCol.findOne({ apiKey });
+  return loadUsersFile().find((u) => u.apiKey && u.apiKey === apiKey) || null;
+}
+async function insertUser(user) {
+  if (storageMode === "mongodb") {
+    await usersCol.insertOne({ ...user });
+    return;
+  }
+  const users = loadUsersFile();
+  users.push(user);
+  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8");
+}
+
+async function loadTasks(userId) {
+  if (storageMode === "mongodb") {
+    const doc = await tasksCol.findOne({ _id: userId });
+    return doc && Array.isArray(doc.tasks) ? doc.tasks : [];
+  }
+  const store = loadTaskStoreFile();
   return Array.isArray(store[userId]) ? store[userId] : [];
 }
-function saveTasks(userId, tasks) {
-  const store = loadTaskStore();
+async function saveTasks(userId, tasks) {
+  if (storageMode === "mongodb") {
+    await tasksCol.replaceOne({ _id: userId }, { _id: userId, tasks }, { upsert: true });
+    return;
+  }
+  const store = loadTaskStoreFile();
   store[userId] = tasks;
-  saveTaskStore(store);
+  fs.writeFileSync(TASKS_FILE, JSON.stringify(store, null, 2), "utf8");
 }
 
 // ---------- auth ----------
@@ -104,16 +168,11 @@ function publicUser(user) {
 
 // Returns the logged-in user, or null. Accepts the session cookie
 // (browser) or the x-api-key header (ESP32 / scripts).
-function authUser(req) {
-  const users = loadUsers();
+async function authUser(req) {
   const apiKey = req.headers["x-api-key"];
-  if (apiKey) {
-    return users.find((u) => u.apiKey && u.apiKey === apiKey) || null;
-  }
+  if (apiKey) return findUserByApiKey(apiKey);
   const token = parseCookies(req)[SESSION_COOKIE];
-  if (token && sessions.has(token)) {
-    return users.find((u) => u.id === sessions.get(token)) || null;
-  }
+  if (token && sessions.has(token)) return findUserById(sessions.get(token));
   return null;
 }
 
@@ -174,7 +233,7 @@ const MIME = {
 };
 
 function serveStatic(req, res, urlPath) {
-  let rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+  let rel = urlPath === "/" ? "index.html" : urlPath.replace(/^\//, "");
   const filePath = path.join(PUBLIC_DIR, rel);
   if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     res.writeHead(404, { "Content-Type": "text/plain" });
@@ -193,6 +252,10 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "OPTIONS") return sendJSON(res, 204, {});
 
+  if (pathname === "/api/health" && req.method === "GET") {
+    return sendJSON(res, 200, { ok: true, storage: storageMode });
+  }
+
   // ----- auth API -----
   if (pathname === "/api/auth/register" && req.method === "POST") {
     let body;
@@ -206,8 +269,7 @@ const server = http.createServer(async (req, res) => {
     if (username.length < 3) return sendJSON(res, 400, { error: "Username must be at least 3 characters" });
     if (!/^[a-z0-9_.-]+$/.test(username)) return sendJSON(res, 400, { error: "Username: letters, numbers, _ . - only" });
     if (password.length < 6) return sendJSON(res, 400, { error: "Password must be at least 6 characters" });
-    const users = loadUsers();
-    if (users.some((u) => u.username === username)) {
+    if (await findUserByUsername(username)) {
       return sendJSON(res, 409, { error: "That username is taken" });
     }
     const user = {
@@ -217,8 +279,12 @@ const server = http.createServer(async (req, res) => {
       apiKey: crypto.randomBytes(24).toString("hex"),
       createdAt: new Date().toISOString(),
     };
-    users.push(user);
-    saveUsers(users);
+    try {
+      await insertUser(user);
+    } catch (e) {
+      if (e && e.code === 11000) return sendJSON(res, 409, { error: "That username is taken" });
+      throw e;
+    }
     const token = crypto.randomBytes(32).toString("hex");
     sessions.set(token, user.id);
     return sendJSON(res, 201, publicUser(user), {
@@ -235,7 +301,7 @@ const server = http.createServer(async (req, res) => {
     }
     const username = String(body.username || "").trim().toLowerCase();
     const password = String(body.password || "");
-    const user = loadUsers().find((u) => u.username === username);
+    const user = await findUserByUsername(username);
     if (!user || !checkPassword(password, user.passHash)) {
       return sendJSON(res, 401, { error: "Wrong username or password" });
     }
@@ -255,18 +321,18 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (pathname === "/api/auth/me" && req.method === "GET") {
-    const user = authUser(req);
+    const user = await authUser(req);
     if (!user) return sendJSON(res, 401, { error: "Not logged in" });
     return sendJSON(res, 200, publicUser(user));
   }
 
   // ----- task API (login required; every user sees only their own) -----
   if (pathname.startsWith("/api/tasks") || pathname === "/api/import") {
-    const user = authUser(req);
+    const user = await authUser(req);
     if (!user) return sendJSON(res, 401, { error: "Login required" });
 
     if (pathname === "/api/tasks" && req.method === "GET") {
-      let tasks = loadTasks(user.id);
+      let tasks = await loadTasks(user.id);
       if (url.searchParams.get("today") === "true") {
         const today = localToday();
         tasks = tasks.filter((t) => t.date === today);
@@ -296,9 +362,9 @@ const server = http.createServer(async (req, res) => {
         done: Boolean(body.done),
         createdAt: new Date().toISOString(),
       };
-      const tasks = loadTasks(user.id);
+      const tasks = await loadTasks(user.id);
       tasks.push(task);
-      saveTasks(user.id, tasks);
+      await saveTasks(user.id, tasks);
       return sendJSON(res, 201, task);
     }
 
@@ -322,14 +388,14 @@ const server = http.createServer(async (req, res) => {
           done: Boolean(t.done),
           createdAt: t.createdAt || new Date().toISOString(),
         }));
-      const tasks = body.mode === "append" ? loadTasks(user.id).concat(incoming) : incoming;
-      saveTasks(user.id, tasks);
+      const tasks = body.mode === "append" ? (await loadTasks(user.id)).concat(incoming) : incoming;
+      await saveTasks(user.id, tasks);
       return sendJSON(res, 200, tasks);
     }
 
     // Clear the user's ENTIRE list (their tasks only).
     if (pathname === "/api/tasks" && req.method === "DELETE") {
-      saveTasks(user.id, []);
+      await saveTasks(user.id, []);
       return sendJSON(res, 200, { ok: true });
     }
 
@@ -342,7 +408,7 @@ const server = http.createServer(async (req, res) => {
       } catch {
         return sendJSON(res, 400, { error: "Invalid JSON" });
       }
-      const tasks = loadTasks(user.id);
+      const tasks = await loadTasks(user.id);
       const task = tasks.find((t) => t.id === id);
       if (!task) return sendJSON(res, 404, { error: "Task not found" });
       if (body.toggle === true) task.done = !task.done;
@@ -351,16 +417,16 @@ const server = http.createServer(async (req, res) => {
       if (typeof body.subject === "string") task.subject = body.subject;
       if (typeof body.date === "string") task.date = body.date;
       if (typeof body.duration === "string") task.duration = body.duration;
-      saveTasks(user.id, tasks);
+      await saveTasks(user.id, tasks);
       return sendJSON(res, 200, task);
     }
 
     if (idMatch && req.method === "DELETE") {
       const id = decodeURIComponent(idMatch[1]);
-      const tasks = loadTasks(user.id);
+      const tasks = await loadTasks(user.id);
       const next = tasks.filter((t) => t.id !== id);
       if (next.length === tasks.length) return sendJSON(res, 404, { error: "Task not found" });
-      saveTasks(user.id, next);
+      await saveTasks(user.id, next);
       return sendJSON(res, 200, { ok: true, id });
     }
 
@@ -375,9 +441,14 @@ const server = http.createServer(async (req, res) => {
   res.end("Method not allowed");
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  loadUsers();
-  loadTaskStore();
-  console.log(`LockIn is running: http://localhost:${PORT}`);
-  console.log(`ESP32 for a user: GET http://<this-PC-LAN-IP>:${PORT}/api/tasks?today=true with header x-api-key: <user's key>`);
-});
+initStore()
+  .then(() => {
+    server.listen(PORT, "0.0.0.0", () => {
+      console.log(`LockIn is running: http://localhost:${PORT}`);
+      console.log(`ESP32 for a user: GET http://<this-PC-LAN-IP>:${PORT}/api/tasks?today=true with header x-api-key: <user's key>`);
+    });
+  })
+  .catch((e) => {
+    console.error("Could not connect to the database:", e.message);
+    process.exit(1);
+  });

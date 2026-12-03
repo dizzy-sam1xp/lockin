@@ -1,1 +1,16 @@
-{"description":"LockIn — a clean to-do app. Starts empty; import your own task list (JSON/CSV).","engines":{"node":">=18"},"main":"server.js","name":"lockin","private":true,"scripts":{"start":"node server.js"},"version":"1.0.0"}
+{
+  "description": "LockIn \u2014 a multi-user to-do app. Accounts and tasks are stored in MongoDB Atlas when MONGODB_URI is set (local file storage otherwise).",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "server.js",
+  "name": "lockin",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "version": "1.0.0",
+  "dependencies": {
+    "mongodb": "^6.12.0"
+  }
+}

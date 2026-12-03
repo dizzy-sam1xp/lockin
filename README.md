@@ -31,21 +31,27 @@ No `npm install` needed — there are no dependencies.
   sees their own empty list, never yours.
 - Sessions are a login cookie. Logging out, or a server restart,
   ends the session (accounts and tasks stay saved).
-- Data lives in two files next to `server.js` (both git-ignored):
-  `users.json` (accounts) and `tasks.json` (tasks, grouped by user).
+- In production, data lives in **MongoDB Atlas** (database `lockin`,
+  collections `users` and `userTasks`) when the `MONGODB_URI`
+  environment variable is set — accounts and tasks then survive
+  deploys and restarts. Without it (local runs), the app falls back
+  to two git-ignored files next to `server.js`: `users.json`
+  (accounts) and `tasks.json` (tasks, grouped by user).
 
 ## Deploy it
 
 Any Node host works (Render, Railway, a VPS, …):
 
-- Build command: `npm install` (no dependencies, finishes instantly)
+- Build command: `npm install`
 - Start command: `npm start` (runs `node server.js`)
 - The server listens on `process.env.PORT` if set, otherwise 8788.
+- Set the environment variable `MONGODB_URI` to your MongoDB Atlas
+  connection string so accounts and tasks are stored in Atlas.
 
-Note: on free hosts with an ephemeral filesystem, `users.json` and
-`tasks.json` reset when the host restarts or redeploys — accounts and
-tasks would need to be recreated / re-imported. Export your list from
-the app regularly to keep a backup.
+Note: without `MONGODB_URI`, data is stored in local files — on free
+hosts with an ephemeral filesystem those reset when the host restarts
+or redeploys, so Atlas is strongly recommended for real use. Either
+way, exporting your list from the app is a good backup habit.
 
 ## Your tasks (your data, not the app's)
 
