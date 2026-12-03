@@ -100,6 +100,7 @@ API key as the `x-api-key` header (that's the ESP32 route).
 | `POST /api/tasks` | Create a task (JSON body) |
 | `PATCH /api/tasks/:id` | Update — e.g. `{"done": true}`, or `{"toggle": true}` |
 | `DELETE /api/tasks/:id` | Delete a task |
+| `DELETE /api/tasks` | Delete ALL of your tasks (your list only) |
 | `POST /api/import` | Bulk import `{ tasks: [...], mode: "replace" \| "append" }` |
 
 ## ESP32 ticker (later)

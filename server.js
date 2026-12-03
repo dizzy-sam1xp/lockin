@@ -326,6 +326,12 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, 200, tasks);
     }
 
+    // Clear the user's ENTIRE list (their tasks only).
+    if (pathname === "/api/tasks" && req.method === "DELETE") {
+      saveTasks(user.id, []);
+      return sendJSON(res, 200, { ok: true });
+    }
+
     const idMatch = pathname.match(/^\/api\/tasks\/(.+)$/);
     if (idMatch && req.method === "PATCH") {
       const id = decodeURIComponent(idMatch[1]);
