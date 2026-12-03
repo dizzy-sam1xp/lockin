@@ -1,14 +1,13 @@
-// LockIn frontend — vanilla JS.
-// No task list is baked into this code. Tasks come from the server API
-// (backed by tasks.json on disk) or from a list the user imports.
-// If the API is unreachable (e.g. opened as a file), localStorage only
-// caches what came from the API or an import — there is no built-in list.
+// LockIn frontend — vanilla JS, multi-user.
+// Nothing is shown until the user logs in; the server keeps every
+// account's tasks separate and only ever returns the logged-in
+// user's own list. There is no built-in task list anywhere.
 
-const LS_KEY = "lockin.tasks.v1";
 let tasks = [];
-let useApi = true;
+let currentUser = null;
 let currentFilter = "all";
 let searchText = "";
+let authMode = "login"; // or "register"
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,69 +24,99 @@ function prettyDate(dateStr) {
   return dt.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
 }
 
-// ---------- data layer ----------
+// ---------- API ----------
 async function api(path, opts) {
   const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
-  if (!res.ok) throw new Error("API " + res.status);
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
+    showAuth();
+    throw new Error("Login required");
+  }
+  if (!res.ok) {
+    let msg = "Request failed (" + res.status + ")";
+    try {
+      const j = await res.json();
+      if (j && j.error) msg = j.error;
+    } catch {}
+    throw new Error(msg);
+  }
   return res.json();
 }
 
-function saveLocal() {
-  localStorage.setItem(LS_KEY, JSON.stringify(tasks));
+// ---------- auth ----------
+function showAuth() {
+  currentUser = null;
+  tasks = [];
+  $("authView").classList.remove("hidden");
+  $("appView").classList.add("hidden");
+  $("userBar").classList.add("hidden");
 }
-function loadLocal() {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {}
-  return []; // start empty — the user imports a list
+function showApp() {
+  $("authView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  $("userBar").classList.remove("hidden");
+  $("whoami").textContent = "👤 " + currentUser.username;
 }
 
-async function load() {
+function setAuthMode(mode) {
+  authMode = mode;
+  const login = mode === "login";
+  $("authTitle").textContent = login ? "Log in to LockIn" : "Create your LockIn account";
+  $("authSubmit").textContent = login ? "Log in" : "Create account";
+  $("authSwitchText").textContent = login ? "New here?" : "Already have an account?";
+  $("authSwitchBtn").textContent = login ? "Create an account" : "Log in";
+  $("authError").classList.add("hidden");
+  $("aPassword").setAttribute("autocomplete", login ? "current-password" : "new-password");
+}
+$("authSwitchBtn").addEventListener("click", () => setAuthMode(authMode === "login" ? "register" : "login"));
+
+$("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = $("aUsername").value.trim();
+  const password = $("aPassword").value;
+  if (!username || !password) return;
   try {
-    tasks = await api("/api/tasks");
-    useApi = true;
-    $("offlineNote").classList.add("hidden");
-  } catch {
-    useApi = false;
-    tasks = loadLocal();
-    saveLocal();
-    $("offlineNote").classList.remove("hidden");
+    currentUser = await api("/api/auth/" + (authMode === "login" ? "login" : "register"), {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+    $("aPassword").value = "";
+    showApp();
+    await loadTasks();
+  } catch (err) {
+    const el = $("authError");
+    el.textContent = err.message;
+    el.classList.remove("hidden");
   }
+});
+
+$("logoutBtn").addEventListener("click", async () => {
+  try {
+    await api("/api/auth/logout", { method: "POST" });
+  } catch {}
+  showAuth();
+});
+
+// ---------- tasks ----------
+async function loadTasks() {
+  tasks = await api("/api/tasks");
   render();
 }
 
 async function createTask(data) {
-  if (useApi) {
-    const t = await api("/api/tasks", { method: "POST", body: JSON.stringify(data) });
-    tasks.push(t);
-  } else {
-    tasks.push({ id: "local-" + Date.now(), createdAt: new Date().toISOString(), done: false, ...data });
-    saveLocal();
-  }
+  const t = await api("/api/tasks", { method: "POST", body: JSON.stringify(data) });
+  tasks.push(t);
   render();
 }
 
 async function updateTask(id, patch) {
-  if (useApi) {
-    const t = await api("/api/tasks/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(patch) });
-    tasks = tasks.map((x) => (x.id === id ? t : x));
-  } else {
-    tasks = tasks.map((x) => (x.id === id ? { ...x, ...patch } : x));
-    saveLocal();
-  }
+  const t = await api("/api/tasks/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(patch) });
+  tasks = tasks.map((x) => (x.id === id ? t : x));
   render();
 }
 
 async function removeTask(id) {
-  if (useApi) {
-    await api("/api/tasks/" + encodeURIComponent(id), { method: "DELETE" });
-  }
+  await api("/api/tasks/" + encodeURIComponent(id), { method: "DELETE" });
   tasks = tasks.filter((x) => x.id !== id);
-  if (!useApi) saveLocal();
   render();
 }
 
@@ -235,6 +264,14 @@ $("exportBtn").addEventListener("click", () => {
   URL.revokeObjectURL(a.href);
 });
 
+$("apiKeyBtn").addEventListener("click", () => {
+  const el = $("apiKeyNote");
+  if (!currentUser) return;
+  el.textContent = "Your ESP32 API key (keep it private): " + currentUser.apiKey +
+    " — the ticker sends it as the x-api-key header and only ever sees your tasks.";
+  el.classList.toggle("hidden");
+});
+
 // ---------- import (JSON or CSV) ----------
 function parseCSV(text) {
   const rows = [];
@@ -280,23 +317,10 @@ async function importTasks(imported) {
     return;
   }
   const replace = tasks.length === 0 || confirm(
-    `Import ${imported.length} tasks?\nOK = replace all current tasks\nCancel = add to current tasks`
+    `Import ${imported.length} tasks?\nOK = replace all your current tasks\nCancel = add to your current tasks`
   );
   const mode = replace ? "replace" : "append";
-  if (useApi) {
-    tasks = await api("/api/import", { method: "POST", body: JSON.stringify({ tasks: imported, mode }) });
-  } else {
-    const normalized = imported
-      .filter((t) => t && t.title)
-      .map((t) => ({
-        id: "local-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
-        title: String(t.title), subject: t.subject || "Other",
-        date: t.date || todayStr(), duration: t.duration || "",
-        done: Boolean(t.done), createdAt: new Date().toISOString(),
-      }));
-    tasks = replace ? normalized : tasks.concat(normalized);
-    saveLocal();
-  }
+  tasks = await api("/api/import", { method: "POST", body: JSON.stringify({ tasks: imported, mode }) });
   render();
 }
 
@@ -315,4 +339,14 @@ async function handleImportFile(file) {
 $("importFile").addEventListener("change", async (e) => { await handleImportFile(e.target.files[0]); e.target.value = ""; });
 $("importFileTop").addEventListener("change", async (e) => { await handleImportFile(e.target.files[0]); e.target.value = ""; });
 
-load();
+// ---------- start ----------
+(async function init() {
+  setAuthMode("login");
+  try {
+    currentUser = await api("/api/auth/me");
+    showApp();
+    await loadTasks();
+  } catch {
+    showAuth();
+  }
+})();

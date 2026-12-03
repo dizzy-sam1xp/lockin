@@ -76,3 +76,14 @@ input, select {
   .task { align-items: flex-start; }
   .add-form > * { flex: 1 1 45%; }
 }
+.userbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.whoami { color: var(--muted); font-size: 14px; }
+.auth-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px; margin: 28px auto; max-width: 420px; }
+.auth-card h2 { margin: 0 0 6px; font-size: 22px; }
+.auth-sub { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+.auth-form { display: flex; flex-direction: column; gap: 10px; }
+.auth-form input { width: 100%; padding: 10px 12px; }
+.auth-error { color: #ff9d97; background: #331d1b; border: 1px solid var(--danger); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.auth-switch { color: var(--muted); font-size: 14px; margin: 14px 0 0; }
+.link-btn { background: none; border: none; color: var(--accent); padding: 0; font-size: 14px; text-decoration: underline; }
+.apikey-note { color: var(--muted); font-size: 13px; word-break: break-all; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }

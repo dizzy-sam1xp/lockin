@@ -12,55 +12,78 @@
     <h1>🔒 LockIn</h1>
     <p class="tagline">Your list. Your pace. Locked in.</p>
   </div>
-  <div class="counts" id="counts">0 / 0 done</div>
+  <div class="userbar hidden" id="userBar">
+    <span class="counts" id="counts">0 / 0 done</span>
+    <span class="whoami" id="whoami"></span>
+    <button id="logoutBtn">Log out</button>
+  </div>
 </header>
 
-<section class="progress-wrap">
-  <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
-  <div class="progress-label" id="progressLabel">0% complete</div>
+<!-- Login / register -->
+<section class="auth-card hidden" id="authView">
+  <h2 id="authTitle">Log in to LockIn</h2>
+  <p class="auth-sub">Your tasks are private — they're tied to your account, and only you can see them.</p>
+  <form id="authForm" class="auth-form">
+    <input type="text" id="aUsername" placeholder="Username" autocomplete="username" required>
+    <input type="password" id="aPassword" placeholder="Password (min 6 characters)" autocomplete="current-password" required>
+    <button type="submit" class="primary" id="authSubmit">Log in</button>
+  </form>
+  <p class="auth-error hidden" id="authError"></p>
+  <p class="auth-switch">
+    <span id="authSwitchText">New here?</span>
+    <button type="button" id="authSwitchBtn" class="link-btn">Create an account</button>
+  </p>
 </section>
 
-<p class="offline-note hidden" id="offlineNote">Offline mode: server API not reachable, so tasks are stored in this browser only (localStorage). Start <code>node server.js</code> and open http://localhost:8788 for the full version.</p>
+<!-- App (only after login) -->
+<div class="hidden" id="appView">
+  <section class="progress-wrap">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-label" id="progressLabel">0% complete</div>
+  </section>
 
-<section class="import-prompt hidden" id="importPrompt">
-  <h2>📥 Import your task list</h2>
-  <p>No tasks yet. Upload a task list file — JSON (a LockIn export or any array of tasks) or CSV with <code>title,subject,date,duration</code> columns — or just add your first task below.</p>
-  <div class="import-prompt-actions">
-    <label class="import-label primary-label">Import a list <input type="file" id="importFileTop" accept=".json,.csv,application/json,text/csv" hidden></label>
-  </div>
-</section>
+  <section class="import-prompt hidden" id="importPrompt">
+    <h2>📥 Import your task list</h2>
+    <p>No tasks yet. Upload a task list file — JSON (a LockIn export or any array of tasks) or CSV with <code>title,subject,date,duration</code> columns — or just add your first task below.</p>
+    <div class="import-prompt-actions">
+      <label class="import-label primary-label">Import a list <input type="file" id="importFileTop" accept=".json,.csv,application/json,text/csv" hidden></label>
+    </div>
+  </section>
 
-<section class="controls">
-  <div class="filters" role="group" aria-label="Filters">
-    <button class="filter-btn active" data-filter="all">All</button>
-    <button class="filter-btn" data-filter="today">Today</button>
-    <button class="filter-btn" data-filter="pending">Pending</button>
-    <button class="filter-btn" data-filter="done">Done</button>
-  </div>
-  <input type="search" id="search" placeholder="Search tasks…" aria-label="Search tasks">
-</section>
+  <section class="controls">
+    <div class="filters" role="group" aria-label="Filters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="today">Today</button>
+      <button class="filter-btn" data-filter="pending">Pending</button>
+      <button class="filter-btn" data-filter="done">Done</button>
+    </div>
+    <input type="search" id="search" placeholder="Search tasks…" aria-label="Search tasks">
+  </section>
 
-<form id="addForm" class="add-form">
-  <input type="text" id="fTitle" placeholder="New task title" required>
-  <select id="fSubject">
-    <option>BCS-111</option>
-    <option>Maths</option>
-    <option>Revision</option>
-    <option>Exam</option>
-    <option>Other</option>
-  </select>
-  <input type="date" id="fDate" required>
-  <input type="text" id="fDuration" placeholder="Duration e.g. 2 hrs">
-  <button type="submit" class="primary">Add task</button>
-</form>
+  <form id="addForm" class="add-form">
+    <input type="text" id="fTitle" placeholder="New task title" required>
+    <select id="fSubject">
+      <option>BCS-111</option>
+      <option>Maths</option>
+      <option>Revision</option>
+      <option>Exam</option>
+      <option>Other</option>
+    </select>
+    <input type="date" id="fDate" required>
+    <input type="text" id="fDuration" placeholder="Duration e.g. 2 hrs">
+    <button type="submit" class="primary">Add task</button>
+  </form>
 
-<main id="taskList"></main>
-<p class="empty hidden" id="emptyMsg">Nothing here. Either you're done (respect) or the filter is hiding it.</p>
+  <main id="taskList"></main>
+  <p class="empty hidden" id="emptyMsg">Nothing here. Either you're done (respect) or the filter is hiding it.</p>
 
-<footer class="footer-actions">
-  <button id="exportBtn">Export JSON</button>
-  <label class="import-label">Import list (JSON / CSV) <input type="file" id="importFile" accept=".json,.csv,application/json,text/csv" hidden></label>
-</footer>
+  <footer class="footer-actions">
+    <button id="exportBtn">Export JSON</button>
+    <label class="import-label">Import list (JSON / CSV) <input type="file" id="importFile" accept=".json,.csv,application/json,text/csv" hidden></label>
+    <button id="apiKeyBtn">ESP32 API key</button>
+  </footer>
+  <p class="apikey-note hidden" id="apiKeyNote"></p>
+</div>
 
 <script src="app.js"></script>
 </body>
