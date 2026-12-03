@@ -58,16 +58,17 @@ input, select {
   display: flex; align-items: center; gap: 10px; background: var(--card);
   border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px;
 }
-.task.exam { border-color: var(--exam); background: #26200f; }
-.task.exam .task-title { color: var(--exam); font-weight: 700; letter-spacing: .4px; }
+.task.important { border-color: var(--exam); background: #26200f; }
+.task.important .task-title { color: var(--exam); font-weight: 700; letter-spacing: .4px; }
 .task input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent2); flex-shrink: 0; }
 .task-main { flex: 1; min-width: 0; }
 .task-title { font-size: 15px; }
 .task.done .task-title { text-decoration: line-through; color: var(--muted); }
 .task-meta { color: var(--muted); font-size: 12px; margin-top: 2px; display: flex; gap: 8px; flex-wrap: wrap; }
 .chip { border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
-.chip.BCS-111 { color: #8db4ff; } .chip.Maths { color: #7be3a8; }
-.chip.Revision { color: #d3a6ff; } .chip.Exam { color: var(--exam); } .chip.Other { color: var(--muted); }
+.chip.Work { color: #8db4ff; } .chip.Study { color: #7be3a8; }
+.chip.Personal { color: #d3a6ff; } .chip.Health { color: #ff9ecb; }
+.chip.Finance { color: #ffe08a; } .chip.Important { color: var(--exam); } .chip.Other { color: var(--muted); }
 .task-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .task-actions button { padding: 5px 9px; font-size: 13px; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }

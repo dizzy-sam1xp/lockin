@@ -170,7 +170,7 @@ function render() {
 
     for (const t of dayTasks) {
       const row = document.createElement("div");
-      row.className = "task" + (t.done ? " done" : "") + (t.subject === "Exam" ? " exam" : "");
+      row.className = "task" + (t.done ? " done" : "") + (t.subject === "Important" ? " important" : "");
 
       const cb = document.createElement("input");
       cb.type = "checkbox";
