@@ -7,7 +7,10 @@ Nothing here is final; `lockin_ticker.ino` is a skeleton with TODOs.
 ## How it will work
 
 1. LockIn runs on the PC: `node server.js` (port **8788**).
-2. The ESP32 joins the same Wi-Fi and fetches today's pending tasks:
+2. The ESP32 joins the same Wi-Fi and fetches today's pending tasks
+   for its owner (LockIn is multi-user now, so the request carries the
+   owner's personal API key — the "ESP32 API key" button in the app —
+   as the `x-api-key` header):
    `GET http://<PC-LAN-IP>:8788/api/tasks?today=true`
    (the server listens on 0.0.0.0, so it's reachable on the LAN —
    find the PC's LAN IP with `ipconfig` on Windows, e.g. 192.168.1.42.)
