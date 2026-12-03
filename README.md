@@ -68,7 +68,10 @@ Task shape:
   "createdAt": "…" }
 ```
 
-Subjects (categories): `Work`, `Study`, `Personal`, `Health`, `Finance`, `Important`, `Other`.
+Category is a free-text field — type anything (Work, Study, Gym,
+BCS-111, whatever fits your life). The same goes for imported lists:
+the `subject` value in JSON/CSV can be any string. Typing exactly
+`Important` highlights the task.
 
 ## Features
 
