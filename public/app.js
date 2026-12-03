@@ -264,6 +264,15 @@ $("exportBtn").addEventListener("click", () => {
   URL.revokeObjectURL(a.href);
 });
 
+$("clearBtn").addEventListener("click", async () => {
+  if (tasks.length === 0) { alert("Your list is already empty."); return; }
+  if (!confirm(`Delete ALL ${tasks.length} of your tasks? This cannot be undone.`)) return;
+  if (!confirm("Are you really sure? Export first if you might want them back.")) return;
+  await api("/api/tasks", { method: "DELETE" });
+  tasks = [];
+  render();
+});
+
 $("apiKeyBtn").addEventListener("click", () => {
   const el = $("apiKeyNote");
   if (!currentUser) return;
