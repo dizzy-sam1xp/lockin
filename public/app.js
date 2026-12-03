@@ -69,6 +69,14 @@ function setAuthMode(mode) {
 }
 $("authSwitchBtn").addEventListener("click", () => setAuthMode(authMode === "login" ? "register" : "login"));
 
+$("togglePass").addEventListener("click", () => {
+  const input = $("aPassword");
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  $("togglePass").textContent = show ? "🙈" : "👁";
+  input.focus();
+});
+
 $("authForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const username = $("aUsername").value.trim();

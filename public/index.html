@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>LockIn — To-Do</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/webp" href="logo.webp">
 </head>
 <body>
 <header class="topbar">
   <div>
-    <h1>🔒 LockIn</h1>
+    <h1><img src="logo.webp" alt="" class="header-logo"> LockIn</h1>
     <p class="tagline">Your list. Your pace. Locked in.</p>
   </div>
   <div class="userbar hidden" id="userBar">
@@ -21,11 +22,15 @@
 
 <!-- Login / register -->
 <section class="auth-card hidden" id="authView">
+  <img src="logo.webp" alt="LockIn logo" class="auth-logo">
   <h2 id="authTitle">Log in to LockIn</h2>
   <p class="auth-sub">Your tasks are private — they're tied to your account, and only you can see them.</p>
   <form id="authForm" class="auth-form">
     <input type="text" id="aUsername" placeholder="Username" autocomplete="username" required>
-    <input type="password" id="aPassword" placeholder="Password (min 6 characters)" autocomplete="current-password" required>
+    <div class="pass-wrap">
+      <input type="password" id="aPassword" placeholder="Password (min 6 characters)" autocomplete="current-password" required>
+      <button type="button" id="togglePass" class="eye-btn" aria-label="Show or hide password" title="Show / hide password">👁</button>
+    </div>
     <button type="submit" class="primary" id="authSubmit">Log in</button>
   </form>
   <p class="auth-error hidden" id="authError"></p>
